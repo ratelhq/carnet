@@ -15,28 +15,14 @@ interface MastheadProps {
   lang: Lang
   left: number
   total: number
-  onlyWaiting: boolean
   onWaiting: () => void
-  entryCount: number
-  hasQuery: boolean
-  query: string
-  onQuery: (value: string) => void
-  onClear: () => void
+  countLabel: string
+  activeFull: string
+  activeShort: string
 }
 
 /** A different opening for each section: bubble word, title letters, scribble. */
-export function Masthead({
-  lang,
-  left,
-  total,
-  onlyWaiting,
-  onWaiting,
-  entryCount,
-  hasQuery,
-  query,
-  onQuery,
-  onClear,
-}: MastheadProps) {
+export function Masthead({ lang, left, total, onWaiting, countLabel, activeFull, activeShort }: MastheadProps) {
   const section = BOOK[lang]
   const disabled = left === 0
 
@@ -56,7 +42,7 @@ export function Masthead({
         </svg>
       </div>
 
-      <p className="m-0 font-serif text-[22px] font-normal italic leading-none text-olive">Learning</p>
+      <p className="m-0 font-serif text-[22px] font-normal italic leading-none text-muted">Learning</p>
 
       <h1
         id="title"
@@ -74,7 +60,7 @@ export function Masthead({
         <path d={SCRIBBLE[lang]} pathLength={1} vectorEffect="non-scaling-stroke" />
       </svg>
 
-      <div className="mt-[22px] flex items-center justify-between gap-[14px]">
+      <div className="mt-[22px] flex flex-wrap items-center justify-between gap-x-[14px] gap-y-1">
         <button
           type="button"
           className="inline-flex min-h-[44px] items-center gap-3 text-left text-sm text-muted"
@@ -86,54 +72,17 @@ export function Masthead({
               <span className={'dot' + (i < total - left ? ' is-done' : '')} key={i} />
             ))}
           </span>
-          <span className={disabled ? undefined : 'underline decoration-[#5a5748] underline-offset-4'}>
+          <span className={disabled ? 'whitespace-nowrap' : 'whitespace-nowrap underline decoration-[#5a5748] underline-offset-4'}>
             {disabled
               ? 'All reviewed for today'
-              : onlyWaiting
-                ? `Showing ${left} waiting · show all`
-                : `${left} ${left === 1 ? 'word' : 'words'} waiting today`}
+              : `${left} ${left === 1 ? 'word' : 'words'} waiting today`}
           </span>
         </button>
-        <p className="m-0 whitespace-nowrap text-[13px] text-muted">
-          {entryCount} {entryCount === 1 ? 'entry' : 'entries'}
+        <p className="m-0 w-full whitespace-nowrap text-right text-[13px] leading-[1.35] text-muted sm:w-auto">
+          {countLabel} ·{' '}
+          <span className="hidden sm:inline">{activeFull}</span>
+          <span className="sm:hidden">{activeShort}</span>
         </p>
-      </div>
-
-      <div className={'relative mt-2' + (hasQuery ? ' has-q' : '')}>
-        <label className="sr-only" htmlFor="q">
-          Search this section
-        </label>
-        <span className="pointer-events-none absolute left-[19px] top-1/2 -mt-[10px] h-5 w-5" aria-hidden="true">
-          <svg viewBox="0 0 24 24" className="block h-full w-full fill-none stroke-muted stroke-2 [stroke-linecap:round]">
-            <circle cx="10.5" cy="10.5" r="6.5" />
-            <path d="M15.4 15.4L21 21" />
-          </svg>
-        </span>
-        <input
-          id="q"
-          type="search"
-          placeholder="Search"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          className="block h-[52px] w-full appearance-none rounded-full border-0 bg-field py-0 pl-[50px] pr-12 text-[17px] text-ink caret-ink transition-[background] duration-200 placeholder:text-muted focus:bg-field-2 focus:outline-none"
-        />
-        <button
-          type="button"
-          aria-label="Clear search"
-          onClick={onClear}
-          className={
-            'absolute right-1 top-1 grid h-11 w-11 place-items-center transition-opacity duration-200 ' +
-            (hasQuery ? 'opacity-100' : 'pointer-events-none opacity-0')
-          }
-        >
-          <svg viewBox="0 0 14 14" aria-hidden="true" className="h-3 w-3 fill-none stroke-muted stroke-[2.2] [stroke-linecap:round]">
-            <path d="M2 2l10 10M12 2L2 12" />
-          </svg>
-        </button>
       </div>
     </section>
   )

@@ -1,32 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Entry as EntryModel } from '../lib/notebook'
 import { splitMark } from '../lib/text'
+import { REDUCED } from '../lib/motion'
 import { SpeakIcon } from './Icons'
-
-const REDUCED =
-  typeof window !== 'undefined' &&
-  !!window.matchMedia &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 interface EntryProps {
   entry: EntryModel
   index: number
   isWaiting: boolean
   open: boolean
-  revealAll: boolean
+  learned: boolean
+  collapsing: boolean
+  jump: boolean
   canSpeak: boolean
   speaking: string | null
   onToggle: (id: string) => void
   onSpeak: (key: string, text: string, entry: EntryModel, rate: number) => void
+  onLearn: (id: string) => void
 }
 
-export function Entry({ entry, index, isWaiting, open, revealAll, canSpeak, speaking, onToggle, onSpeak }: EntryProps) {
+export function Entry({
+  entry,
+  index,
+  isWaiting,
+  open,
+  learned,
+  collapsing,
+  jump,
+  canSpeak,
+  speaking,
+  onToggle,
+  onSpeak,
+  onLearn,
+}: EntryProps) {
   const ref = useRef<HTMLLIElement>(null)
-  const [shown, setShown] = useState(revealAll)
+  const [shown, setShown] = useState(false)
 
   // Entries fade up as they come into view; a quiet re-render shows them at once.
   useEffect(() => {
-    if (revealAll || REDUCED || !('IntersectionObserver' in window)) {
+    if (REDUCED || !('IntersectionObserver' in window)) {
       setShown(true)
       return
     }
@@ -43,22 +55,63 @@ export function Entry({ entry, index, isWaiting, open, revealAll, canSpeak, spea
     )
     if (ref.current) io.observe(ref.current)
     return () => io.disconnect()
-  }, [revealAll])
+  }, [])
+
+  // A learned row folds away in 240ms before it moves to Known.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (!collapsing) {
+      el.style.maxHeight = ''
+      return
+    }
+    el.style.maxHeight = el.scrollHeight + 'px'
+    const raf = requestAnimationFrame(() => {
+      el.style.maxHeight = '0px'
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [collapsing])
 
   const parts = splitMark(entry.example, entry.mark)
   const wordKey = entry.id + ':word'
   const sentenceKey = entry.id + ':sentence'
   const speechLabel = (what: string) => (canSpeak ? what : 'Speech is not available here')
 
+  const classes = [
+    'entry',
+    isWaiting ? 'is-waiting' : '',
+    open ? 'open' : '',
+    shown ? 'in' : '',
+    learned ? 'is-learned' : '',
+    collapsing ? 'is-collapsing' : '',
+    jump ? 'is-jump' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
     <li
       ref={ref}
       data-id={entry.id}
-      className={'entry' + (isWaiting ? ' is-waiting' : '') + (open ? ' open' : '') + (shown ? ' in' : '')}
+      className={classes}
       style={{ ['--i' as string]: Math.min(index, 4) }}
       onClick={() => onToggle(entry.id)}
     >
       <div className="flex items-center gap-3 text-[11px] font-medium uppercase leading-none tracking-[.14em] text-muted">
+        <button
+          type="button"
+          className={'learn' + (learned ? ' is-on' : '')}
+          aria-pressed={learned}
+          aria-label={learned ? 'Mark as still learning' : 'Mark as learned'}
+          onClick={(e) => {
+            e.stopPropagation()
+            onLearn(entry.id)
+          }}
+        >
+          <svg viewBox="0 0 14 14" aria-hidden="true">
+            <path d="M2 7.4l3.2 3.1L12 3.6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
         <span className="tabular-nums">{String(entry.no).padStart(2, '0')}</span>
         <span className="review">Review today</span>
       </div>
@@ -66,7 +119,7 @@ export function Entry({ entry, index, isWaiting, open, revealAll, canSpeak, spea
       <div className="mt-[18px] flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2
-            className="m-0 break-words font-serif text-[clamp(2.25rem,10.5vw,2.875rem)] font-normal leading-[1.06] tracking-[-.02em]"
+            className="word m-0 break-words font-serif text-[clamp(2.25rem,10.5vw,2.875rem)] font-normal leading-[1.06] tracking-[-.02em]"
             lang={entry.lang}
           >
             {entry.word}
@@ -89,7 +142,7 @@ export function Entry({ entry, index, isWaiting, open, revealAll, canSpeak, spea
         </button>
       </div>
 
-      <p className="mb-0 mt-[18px] flex flex-wrap items-baseline gap-x-3 gap-y-1 font-serif text-[18px] leading-[1.3] text-muted">
+      <p className="said mb-0 mt-[18px] flex flex-wrap items-baseline gap-x-3 gap-y-1 font-serif text-[18px] leading-[1.3] text-muted">
         {entry.wrong ? (
           <>
             <span className="text-[11px] font-medium uppercase leading-none tracking-[.14em]">You said</span>
@@ -136,7 +189,7 @@ export function Entry({ entry, index, isWaiting, open, revealAll, canSpeak, spea
           <span className="plus" aria-hidden="true" />
           The rule
         </button>
-        <span className="text-right font-arabic text-[26px] leading-[1.4] text-muted" lang="ar" dir="rtl">
+        <span className="ar text-right font-arabic text-[26px] leading-[1.4] text-muted" lang="ar" dir="rtl">
           {entry.ar}
         </span>
       </div>

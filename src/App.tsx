@@ -1,30 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Lang } from './data/book'
 import { LIST, type Entry as EntryModel } from './lib/notebook'
-import { loadStore, saveStore, type Store } from './lib/storage'
+import { loadStore, saveStore, type Order, type Show } from './lib/storage'
 import { getBatch, waitingIds } from './lib/waiting'
 import { today } from './lib/date'
-import { fold } from './lib/text'
+import { REDUCED, scrollToY } from './lib/motion'
 import { useSpeech } from './hooks/useSpeech'
 import { TopBar } from './components/TopBar'
 import { Masthead } from './components/Masthead'
 import { DayGroup } from './components/DayGroup'
-import { Dock } from './components/Dock'
+import { BottomBar } from './components/BottomBar'
+import { SearchSheet } from './components/SearchSheet'
+import { FilterSheet } from './components/FilterSheet'
 
 const firstStore = loadStore()
-
-/** Newest first, filtered by the waiting set and the search, exactly as the prototype does. */
-function itemsFor(store: Store, lang: Lang, query: string, onlyWaiting: boolean): EntryModel[] {
-  const waiting = waitingIds(store, getBatch(store, lang))
-  const q = fold(query.trim())
-  return LIST[lang]
-    .slice()
-    .reverse()
-    .filter((e) => {
-      if (onlyWaiting && waiting.indexOf(e.id) < 0) return false
-      return !q || fold([e.word, e.wrong || '', e.rule, e.example, e.ar].join(' ')).indexOf(q) > -1
-    })
-}
 
 function groupByDay(items: EntryModel[]): { date: string; items: EntryModel[] }[] {
   const groups: { date: string; items: EntryModel[] }[] = []
@@ -38,17 +27,18 @@ function groupByDay(items: EntryModel[]): { date: string; items: EntryModel[] }[
 
 export default function App() {
   const [store, setStore] = useState(firstStore)
-  const [query, setQuery] = useState('')
-  const [onlyWaiting, setOnlyWaiting] = useState(false)
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({})
-  const [view, setView] = useState<EntryModel[]>(() => itemsFor(firstStore, firstStore.lang, '', false))
-  const [revealAll, setRevealAll] = useState(false)
-  const [runId, setRunId] = useState(0)
+  const [sheet, setSheet] = useState<'search' | 'filter' | null>(null)
+  const [collapsingId, setCollapsingId] = useState<string | null>(null)
+  const [jumpId, setJumpId] = useState<string | null>(null)
+  const [pendingJump, setPendingJump] = useState<string | null>(null)
+  const collapseTimer = useRef<number | null>(null)
 
   const speech = useSpeech()
   const lang = store.lang
   const batch = useMemo(() => getBatch(store, lang), [store, lang])
   const waiting = waitingIds(store, batch)
+  const learned = store.learned
 
   // The day's batch is written once it is chosen; the notebook is saved as it changes.
   useEffect(() => {
@@ -58,47 +48,13 @@ export default function App() {
     }
   }, [batch, lang, store.batch])
 
-  useEffect(() => { saveStore(store) }, [store])
+  useEffect(() => {
+    saveStore(store)
+  }, [store])
 
   const markSeen = (id: string) => {
     if (store.seen[id] === today()) return
     setStore((s) => ({ ...s, seen: { ...s.seen, [id]: today() } }))
-  }
-
-  const show = (nextQuery: string, nextWaiting: boolean, animate: boolean) => {
-    setView(itemsFor(store, lang, nextQuery, nextWaiting))
-    setRevealAll(!animate)
-  }
-
-  const onQuery = (value: string) => {
-    setQuery(value)
-    show(value, onlyWaiting, false)
-  }
-
-  const onClear = () => {
-    setQuery('')
-    show('', onlyWaiting, false)
-    document.getElementById('q')?.focus()
-  }
-
-  const onWaiting = () => {
-    const next = !onlyWaiting
-    setOnlyWaiting(next)
-    show(query, next, false)
-  }
-
-  const onLang = (next: Lang) => {
-    if (next === lang) return
-    speech.stop()
-    const nextStore: Store = { ...store, lang: next }
-    setStore(nextStore)
-    setOnlyWaiting(false)
-    setQuery('')
-    setOpenIds({})
-    setView(itemsFor(nextStore, next, '', false))
-    setRunId((n) => n + 1)
-    setRevealAll(false)
-    window.scrollTo(0, 0)
   }
 
   const onToggle = (id: string) => {
@@ -117,8 +73,93 @@ export default function App() {
     markSeen(entry.id)
   }
 
-  const groups = groupByDay(view)
-  const raw = query.trim()
+  /** Learn folds the row away for 240ms, then moves it to Known. Unlearn puts it back at once. */
+  const onLearn = (id: string) => {
+    if (collapseTimer.current) {
+      window.clearTimeout(collapseTimer.current)
+      collapseTimer.current = null
+    }
+    if (learned[id]) {
+      setStore((s) => {
+        const next = { ...s.learned }
+        delete next[id]
+        return { ...s, learned: next }
+      })
+      return
+    }
+    setCollapsingId(id)
+    collapseTimer.current = window.setTimeout(() => {
+      setStore((s) => ({ ...s, learned: { ...s.learned, [id]: true } }))
+      setCollapsingId(null)
+      collapseTimer.current = null
+    }, REDUCED ? 0 : 240)
+  }
+
+  /** From the search sheet: land on the word, open it, and mark it briefly. */
+  const onPick = (id: string) => {
+    setOpenIds((o) => ({ ...o, [id]: true }))
+    markSeen(id)
+    if (store.show !== 'all') setStore((s) => ({ ...s, show: 'all' }))
+    setPendingJump(id)
+  }
+
+  useEffect(() => {
+    if (sheet !== null || !pendingJump) return
+    const id = pendingJump
+    setPendingJump(null)
+    const el = document.querySelector('[data-id="' + id + '"]') as HTMLElement | null
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 76
+      scrollToY(y, 420)
+    }
+    setJumpId(id)
+    const t = window.setTimeout(() => setJumpId((j) => (j === id ? null : j)), 1900)
+    return () => window.clearTimeout(t)
+  }, [sheet, pendingJump])
+
+  const onLang = () => {
+    const next: Lang = lang === 'en' ? 'fr' : 'en'
+    speech.stop()
+    setStore((s) => ({ ...s, lang: next }))
+    setOpenIds({})
+    setJumpId(null)
+    window.scrollTo(0, 0)
+  }
+
+  const onWaiting = () => {
+    setStore((s) => ({ ...s, show: s.show === 'waiting' ? 'all' : 'waiting' }))
+  }
+
+  const onOrder = (order: Order) => setStore((s) => ({ ...s, order }))
+  const onShow = (show: Show) => setStore((s) => ({ ...s, show }))
+
+  const all = LIST[lang]
+  const visible = all.filter((e) => {
+    if (store.show === 'waiting') return waiting.indexOf(e.id) > -1 && !learned[e.id]
+    if (store.show === 'known') return !!learned[e.id]
+    return true
+  })
+  const ordered = store.order === 'newest' ? visible.slice().reverse() : visible.slice()
+  const groups = groupByDay(ordered.filter((e) => !learned[e.id]))
+  const knownItems = ordered.filter((e) => !!learned[e.id])
+
+  const activeFull =
+    store.show === 'waiting' ? 'Still waiting' : store.show === 'known' ? 'Known' : store.order === 'newest' ? 'Newest first' : 'Oldest first'
+  const activeShort =
+    store.show === 'waiting' ? 'Waiting' : store.show === 'known' ? 'Known' : store.order === 'newest' ? 'Newest' : 'Oldest'
+  const countLabel = `${ordered.length} ${ordered.length === 1 ? 'entry' : 'entries'}`
+  const counts = {
+    all: all.length,
+    waiting: all.filter((e) => waiting.indexOf(e.id) > -1 && !learned[e.id]).length,
+    known: all.filter((e) => !!learned[e.id]).length,
+  }
+  const emptyText =
+    store.show === 'waiting'
+      ? 'Nothing waiting today.'
+      : store.show === 'known'
+        ? 'No known words yet.'
+        : 'No entries yet.'
+
   let n = 0
 
   return (
@@ -126,50 +167,72 @@ export default function App() {
       <div className="mx-auto max-w-[38rem] pb-[calc(120px+env(safe-area-inset-bottom))] pl-[max(22px,env(safe-area-inset-left))] pr-[max(22px,env(safe-area-inset-right))] pt-[18px]">
         <TopBar />
 
-        <Masthead
-          key={lang}
-          lang={lang}
-          left={waiting.length}
-          total={batch.ids.length}
-          onlyWaiting={onlyWaiting}
-          onWaiting={onWaiting}
-          entryCount={LIST[lang].length}
-          hasQuery={query !== ''}
-          query={query}
-          onQuery={onQuery}
-          onClear={onClear}
-        />
+        <Masthead key={lang} lang={lang} left={waiting.length} total={batch.ids.length} onWaiting={onWaiting} countLabel={countLabel} activeFull={activeFull} activeShort={activeShort} />
 
         <main>
-          <div key={runId} className="mt-[18px] [&>section+section]:mt-[30px]">
-            {groups.length === 0 ? (
-              <p className="py-10 text-muted">{raw ? 'Nothing matches “' + raw + '”.' : 'No entries yet.'}</p>
+          <div className="mt-[18px] [&>section+section]:mt-[30px]">
+            {groups.length === 0 && knownItems.length === 0 ? (
+              <p className="py-10 text-muted">{emptyText}</p>
             ) : (
-              groups.map((g) => {
-                const start = n
-                n += g.items.length
-                return (
+              <>
+                {groups.map((g) => {
+                  const start = n
+                  n += g.items.length
+                  return (
+                    <DayGroup
+                      key={g.date + start}
+                      date={g.date}
+                      items={g.items}
+                      startIndex={start}
+                      openIds={openIds}
+                      learned={learned}
+                      collapsingId={collapsingId}
+                      jumpId={jumpId}
+                      isWaiting={(id) => waiting.indexOf(id) > -1}
+                      canSpeak={speech.canSpeak}
+                      speaking={speech.speaking}
+                      onToggle={onToggle}
+                      onSpeak={onSpeak}
+                      onLearn={onLearn}
+                    />
+                  )
+                })}
+                {knownItems.length > 0 && (
                   <DayGroup
-                    key={g.date + start}
-                    date={g.date}
-                    items={g.items}
-                    startIndex={start}
+                    known
+                    items={knownItems}
+                    startIndex={n}
                     openIds={openIds}
+                    learned={learned}
+                    collapsingId={collapsingId}
+                    jumpId={jumpId}
                     isWaiting={(id) => waiting.indexOf(id) > -1}
-                    revealAll={revealAll}
                     canSpeak={speech.canSpeak}
                     speaking={speech.speaking}
                     onToggle={onToggle}
                     onSpeak={onSpeak}
+                    onLearn={onLearn}
                   />
-                )
-              })
+                )}
+              </>
             )}
           </div>
         </main>
       </div>
 
-      <Dock lang={lang} onSelect={onLang} />
+      <BottomBar lang={lang} onSearch={() => setSheet('search')} onFilter={() => setSheet('filter')} onLang={onLang} />
+
+      {sheet === 'search' && <SearchSheet items={all} onPick={onPick} onClose={() => setSheet(null)} />}
+      {sheet === 'filter' && (
+        <FilterSheet
+          order={store.order}
+          show={store.show}
+          counts={counts}
+          onOrder={onOrder}
+          onShow={onShow}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </>
   )
 }

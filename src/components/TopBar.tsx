@@ -9,7 +9,7 @@ export function TopBar() {
   return (
     <header className="flex items-center justify-between">
       <span className="inline-flex items-center gap-[9px] text-base font-semibold leading-none tracking-[-0.01em]">
-        <svg viewBox="0 0 14 18" aria-hidden="true" className="h-[17px] w-[13px] fill-olive">
+        <svg viewBox="0 0 14 18" aria-hidden="true" className="h-[17px] w-[13px] fill-muted">
           <path d="M1 1h12v16l-6-4.2L1 17z" />
         </svg>
         Carnet

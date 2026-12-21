@@ -17,3 +17,24 @@ export function splitMark(text: string, part: string): [string, string, string] 
   if (i < 0) return null
   return [text.slice(0, i), text.slice(i, i + part.length), text.slice(i + part.length)]
 }
+
+/** Every run of the word the query matches, so search rows can set those letters in the accent. */
+export function markAll(text: string, query: string): { t: string; hit: boolean }[] | null {
+  const f = fold(query)
+  if (!f) return null
+  const ft = fold(text)
+  if (ft.length !== text.length) return null
+  const out: { t: string; hit: boolean }[] = []
+  let i = 0
+  while (i < ft.length) {
+    const j = ft.indexOf(f, i)
+    if (j < 0) {
+      out.push({ t: text.slice(i), hit: false })
+      break
+    }
+    if (j > i) out.push({ t: text.slice(i, j), hit: false })
+    out.push({ t: text.slice(j, j + f.length), hit: true })
+    i = j + f.length
+  }
+  return out.some((s) => s.hit) ? out : null
+}

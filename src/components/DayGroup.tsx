@@ -3,39 +3,48 @@ import { dayParts } from '../lib/date'
 import { Entry } from './Entry'
 
 interface DayGroupProps {
-  date: string
+  date?: string
+  known?: boolean
   items: EntryModel[]
   startIndex: number
   openIds: Record<string, boolean>
+  learned: Record<string, true>
+  collapsingId: string | null
+  jumpId: string | null
   isWaiting: (id: string) => boolean
-  revealAll: boolean
   canSpeak: boolean
   speaking: string | null
   onToggle: (id: string) => void
   onSpeak: (key: string, text: string, entry: EntryModel, rate: number) => void
+  onLearn: (id: string) => void
 }
 
-/** One day: a big word for the day, the date small beside it. */
+/** One day: a big word for the day, the date small beside it. Known words get the same header. */
 export function DayGroup({
   date,
+  known,
   items,
   startIndex,
   openIds,
+  learned,
+  collapsingId,
+  jumpId,
   isWaiting,
-  revealAll,
   canSpeak,
   speaking,
   onToggle,
   onSpeak,
+  onLearn,
 }: DayGroupProps) {
-  const parts = dayParts(date)
+  const parts = date ? dayParts(date) : null
+  const label = known ? 'Known' : parts ? parts.big + ', ' + parts.small : ''
   return (
-    <section aria-label={parts.big + ', ' + parts.small}>
+    <section aria-label={label}>
       <header className="sticky top-0 z-[4] flex items-baseline gap-3 border-b border-line bg-bg pb-3 pt-[18px]">
-        <h3 className="m-0 font-serif text-[26px] font-normal leading-none tracking-[-.015em]">{parts.big}</h3>
-        <span className="text-[13px] text-muted">{parts.small}</span>
+        <h3 className="m-0 font-serif text-[26px] font-normal leading-none tracking-[-.015em]">{known ? 'Known' : parts?.big}</h3>
+        {!known && <span className="text-[13px] text-muted">{parts?.small}</span>}
         <span className="ml-auto whitespace-nowrap text-[13px] text-muted">
-          {items.length} {items.length === 1 ? 'entry' : 'entries'}
+          {items.length} {items.length === 1 ? (known ? 'word' : 'entry') : known ? 'words' : 'entries'}
         </span>
       </header>
       <ol className="m-0 list-none p-0">
@@ -46,11 +55,14 @@ export function DayGroup({
             index={startIndex + i}
             isWaiting={isWaiting(entry.id)}
             open={!!openIds[entry.id]}
-            revealAll={revealAll}
+            learned={!!learned[entry.id]}
+            collapsing={collapsingId === entry.id}
+            jump={jumpId === entry.id}
             canSpeak={canSpeak}
             speaking={speaking}
             onToggle={onToggle}
             onSpeak={onSpeak}
+            onLearn={onLearn}
           />
         ))}
       </ol>

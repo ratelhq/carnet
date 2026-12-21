@@ -10,8 +10,8 @@ export default {
         line: '#383733',
         ink: '#f2efe6',
         muted: '#a29d90',
-        olive: '#b8aa52',
-        'on-olive': '#1c1b17',
+        accent: '#7e8cb8',
+        'on-accent': '#14161c',
       },
       fontFamily: {
         sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
