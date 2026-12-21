@@ -1,0 +1,12 @@
+{
+  "en": {
+    "title": "English",
+    "hello": "Hello",
+    "entries": []
+  },
+  "fr": {
+    "title": "French",
+    "hello": "Bonjour",
+    "entries": []
+  }
+}

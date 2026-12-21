@@ -73,9 +73,11 @@ export function Masthead({ lang, left, total, onWaiting, countLabel, activeFull,
             ))}
           </span>
           <span className={disabled ? 'whitespace-nowrap' : 'whitespace-nowrap underline decoration-[#5a5748] underline-offset-4'}>
-            {disabled
-              ? 'All reviewed for today'
-              : `${left} ${left === 1 ? 'word' : 'words'} waiting today`}
+            {total === 0
+              ? 'Nothing to review yet'
+              : disabled
+                ? 'All reviewed for today'
+                : `${left} ${left === 1 ? 'word' : 'words'} waiting today`}
           </span>
         </button>
         <p className="m-0 w-full whitespace-nowrap text-right text-[13px] leading-[1.35] text-muted sm:w-auto">

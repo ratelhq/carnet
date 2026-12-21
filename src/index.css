@@ -310,6 +310,65 @@ mark {
 .empty p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
 .empty .hint { margin-top: 5px; font-size: 13px; color: var(--muted); opacity: .72; }
 
+/* ---------- search: a query card, a gap, then one grouped block of rows ---------- */
+/* Geometry measured off his reference (1080px wide) and scaled to 390: 8px side margin,
+   14px radius, 4px above the results, 4px between rows. */
+.q-card { background: #373733; border-radius: 14px; }
+.q-card-query {
+  display: flex; align-items: center; gap: 14px;
+  margin: 6px 8px 0; padding: 12px 14px 10px 18px;
+}
+.q-field { position: relative; flex: 1; min-width: 0; }
+.q-input {
+  display: block; width: 100%; padding: 0 0 7px; border: 0; background: none;
+  color: var(--ink); caret-color: var(--accent);
+  font: 400 30px/1.15 theme('fontFamily.serif'); letter-spacing: -.015em;
+  -webkit-appearance: none; appearance: none;
+}
+.q-input:focus { outline: none; }
+.q-input::placeholder { color: var(--muted); font-style: italic; opacity: .8; }
+.q-mirror {
+  position: absolute; left: 0; top: 0; visibility: hidden; white-space: pre; pointer-events: none;
+  font: 400 30px/1.15 theme('fontFamily.serif'); letter-spacing: -.015em;
+}
+.q-rule {
+  position: absolute; left: 0; bottom: 0; height: 4px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='4' viewBox='0 0 12 4'%3E%3Cpath d='M0 2.6C2 1.7 4 3 6 2.2S10 1.5 12 2.5' fill='none' stroke='%237e8cb8' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x; background-position: left bottom; background-size: 12px 4px;
+  transition: width .18s var(--ease);
+}
+.q-x {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px;
+  color: var(--muted); border-radius: 0;
+}
+.q-x svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.q-x:hover { color: var(--ink); }
+
+.q-card-list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; margin-top: 4px; }
+.q-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 8px 8px; }
+.q-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.q-hit {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 10px 14px; text-align: left;
+  background: #373733; border-radius: 0;
+}
+.q-list li:first-child .q-hit { border-radius: 14px 14px 0 0; }
+.q-list li:last-child .q-hit { border-radius: 0 0 14px 14px; }
+.q-list li:only-child .q-hit { border-radius: 14px; }
+.q-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.q-title {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 400 1.15rem/1.2 theme('fontFamily.serif'); color: var(--ink);
+}
+.q-sub {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+}
+.q-go { flex: none; display: grid; place-items: center; width: 17px; height: 17px; color: var(--muted); }
+.q-go svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.q-card-list .empty { padding: 26px 6px 30px; }
+
 /* filter: two blocks, each one job */
 .fblock + .fblock { margin-top: 32px; }
 .fhead {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { REDUCED } from '../lib/motion'
+import { useBodyLock } from '../hooks/useBodyLock'
 
 interface SheetProps {
   label: string
@@ -13,8 +14,9 @@ const CLOSE_RATIO = 0.3
 
 /**
  * The shell every bottom sheet shares.
- * Drag the handle, or drag the content once its list is at the top: the sheet follows the finger,
- * resists above its top edge, snaps back under the threshold, and dismisses past it or on a flick.
+ * The sheet moves only by its handle: the sheet follows the finger, resists above its top edge,
+ * snaps back under the threshold, and dismisses past it or on a flick. A swipe in the content
+ * scrolls the content and never lifts the sheet, even with the list at the top.
  */
 export function Sheet({ label, onClose, children }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null)
@@ -43,24 +45,7 @@ export function Sheet({ label, onClose, children }: SheetProps) {
   }
 
   // Lock the page behind the sheet and put the scroll back exactly where it was.
-  useEffect(() => {
-    const y = window.scrollY
-    const b = document.body
-    const prev = { position: b.style.position, top: b.style.top, left: b.style.left, right: b.style.right, overflow: b.style.overflow }
-    b.style.position = 'fixed'
-    b.style.top = -y + 'px'
-    b.style.left = '0'
-    b.style.right = '0'
-    b.style.overflow = 'hidden'
-    return () => {
-      b.style.position = prev.position
-      b.style.top = prev.top
-      b.style.left = prev.left
-      b.style.right = prev.right
-      b.style.overflow = prev.overflow
-      window.scrollTo(0, y)
-    }
-  }, [])
+  useBodyLock()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -75,22 +60,19 @@ export function Sheet({ label, onClose, children }: SheetProps) {
   useEffect(() => {
     const el = panel.current
     if (!el) return
-    const s = { armed: false, on: false, head: false, y: 0, dy: 0, ly: 0, lt: 0, v: 0 }
+    const s = { armed: false, on: false, y: 0, dy: 0, ly: 0, lt: 0, v: 0 }
     let swallow = 0
-
-    const listAtTop = () => {
-      const body = el.querySelector('.sheet-body') as HTMLElement | null
-      return !body || body.scrollTop <= 0
-    }
 
     const begin = (target: EventTarget | null, y: number) => {
       if (gone.current) return
+      const t = target as HTMLElement | null
       // A surface with its own gesture (the dial) keeps it.
-      if ((target as HTMLElement | null)?.closest?.('[data-no-drag]')) return
-      const head = !!(target as HTMLElement | null)?.closest?.('.sheet-grip')
+      if (t?.closest?.('[data-no-drag]')) return
+      // Only the handle (or a header marked as one) moves the sheet. Everything else is content:
+      // it scrolls, and it never lifts the sheet, even at the top of the list.
+      if (!t?.closest?.('.sheet-grip, .sheet-head')) return
       s.armed = true
       s.on = false
-      s.head = head
       s.y = y
       s.dy = 0
       s.ly = y
@@ -103,15 +85,6 @@ export function Sheet({ label, onClose, children }: SheetProps) {
       const dy = y - s.y
       if (!s.on) {
         if (Math.abs(dy) < SLOP) return
-        if (dy > 0) {
-          if (!s.head && !listAtTop()) {
-            s.armed = false
-            return
-          }
-        } else if (!s.head) {
-          s.armed = false
-          return
-        }
         s.on = true
         el.style.animation = 'none'
         el.style.transition = 'none'

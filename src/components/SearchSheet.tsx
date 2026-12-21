@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Entry } from '../lib/notebook'
-import { fold, markAll } from '../lib/text'
+import { searchRows } from '../lib/search'
+import { Mark } from './Mark'
 import { Sheet } from './Sheet'
 
 interface SearchSheetProps {
@@ -9,38 +10,29 @@ interface SearchSheetProps {
   onClose: () => void
 }
 
-/** The letters of a word that the query matches, in the accent. */
-function Mark({ text, q }: { text: string; q: string }) {
-  const segs = markAll(text, q)
-  if (!segs) return <>{text}</>
-  return (
-    <>
-      {segs.map((s, i) =>
-        s.hit ? (
-          <span key={i} className="hl">
-            {s.t}
-          </span>
-        ) : (
-          <span key={i}>{s.t}</span>
-        ),
-      )}
-    </>
-  )
-}
-
-/** Search this section: a field at the top, live rows under it, tap a row to land on it. */
+/**
+ * Search this section: the query in the big serif on a drawn rule, a bare plus and X either side,
+ * then hairline rows — the query itself first, then every match with its letters in the accent.
+ */
 export function SearchSheet({ items, onPick, onClose }: SearchSheetProps) {
   const input = useRef<HTMLInputElement>(null)
+  const mirror = useRef<HTMLSpanElement>(null)
   const [q, setQ] = useState('')
+  const [ruleW, setRuleW] = useState(18)
 
   useEffect(() => {
     const t = window.setTimeout(() => input.current?.focus(), 60)
     return () => window.clearTimeout(t)
   }, [])
 
+  // The drawn rule under the query follows the typed word, up to the width of the field.
+  useEffect(() => {
+    const el = mirror.current
+    if (el) setRuleW(Math.max(18, Math.min(el.offsetWidth + 2, 250)))
+  }, [q])
+
+  const rows = searchRows(items, q)
   const raw = q.trim()
-  const f = fold(raw)
-  const rows = items.filter((e) => !f || fold([e.word, e.wrong || '', e.rule, e.example, e.ar].join(' ')).indexOf(f) > -1)
 
   const clear = () => {
     setQ('')
@@ -51,19 +43,14 @@ export function SearchSheet({ items, onPick, onClose }: SearchSheetProps) {
     <Sheet label="Search" onClose={onClose}>
       {(close) => (
         <>
-          <div className="px-5 pb-2 pt-1">
-            <div className="relative">
-              <span className="field-glass" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <circle cx="10.5" cy="10.5" r="6.5" />
-                  <path d="M15.4 15.4L21 21" />
-                </svg>
-              </span>
+          <div className="q-card q-card-query">
+            <div className="q-field">
               <input
                 ref={input}
                 type="search"
-                className="sheet-input"
-                placeholder="Search this section"
+                className="q-input"
+                placeholder="Search"
+                aria-label="Search this section"
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -71,45 +58,54 @@ export function SearchSheet({ items, onPick, onClose }: SearchSheetProps) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
-              {q ? (
-                <button type="button" className="field-clear" onClick={clear} aria-label="Clear search">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M7 7l10 10M17 7L7 17" />
-                  </svg>
-                </button>
-              ) : null}
+              <span ref={mirror} className="q-mirror" aria-hidden="true">
+                {q || ' '}
+              </span>
+              <span className="q-rule" style={{ width: ruleW }} aria-hidden="true" />
             </div>
+            <button type="button" className="q-x" onClick={clear} aria-label="Clear search">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
           </div>
-          <div className="sheet-body px-5 pb-1">
-            {rows.length ? (
-              <ul className="m-0 list-none p-0">
+
+          <div className="q-card-list">
+            <div className="sheet-body q-scroll">
+            {rows.length === 0 ? (
+              <div className="empty">
+                <p>{raw ? 'Nothing matches \u201c' + raw + '\u201d.' : 'Nothing in this notebook yet.'}</p>
+                <p className="hint">{raw ? 'Try a word, a sound, or a rule.' : 'Words you add will appear here.'}</p>
+              </div>
+            ) : (
+              <ul className="q-list">
                 {rows.map((e) => (
                   <li key={e.id}>
                     <button
                       type="button"
-                      className="result"
+                      className="q-hit"
                       onClick={() => {
                         onPick(e.id)
                         close()
                       }}
                     >
-                      <span className="w">
-                        <Mark text={e.word} q={raw} />
+                      <span className="q-text">
+                        <span className="q-title">
+                          <Mark text={e.word} q={q} />
+                        </span>
+                        <span className="q-sub">{e.respell}</span>
                       </span>
-                      <span className="r">
-                        <Mark text={e.respell} q={raw} />
+                      <span className="q-go" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                          <path d="M8 16L16 8M9.5 8H16v6.5" />
+                        </svg>
                       </span>
-                      <span className="n">{String(e.no).padStart(2, '0')}</span>
                     </button>
                   </li>
                 ))}
               </ul>
-            ) : (
-              <div className="empty">
-                <p>{'Nothing matches \u201c' + raw + '\u201d.'}</p>
-                <p className="hint">Try a word, a sound, or a rule.</p>
-              </div>
             )}
+            </div>
           </div>
         </>
       )}
