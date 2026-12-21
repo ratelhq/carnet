@@ -1,5 +1,16 @@
 {
   "title": "English",
   "hello": "Hello",
-  "entries": []
+  "entries": [
+    {
+      "word": "affordance",
+      "wrong": "the button look",
+      "respell": "uh-FOR-duns",
+      "rule": "What tells you a thing can be used, like an arrow that says tap.",
+      "example": "The arrow is an affordance: it says this row opens.",
+      "mark": "still learning",
+      "ar": "دلالة القابلية للنقر",
+      "added": "2026-12-21"
+    }
+  ]
 }
