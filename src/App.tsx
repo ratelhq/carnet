@@ -5,6 +5,7 @@ import { loadStore, saveStore, type Order, type Show } from './lib/storage'
 import { getBatch, waitingIds } from './lib/waiting'
 import { today } from './lib/date'
 import { REDUCED, scrollToY } from './lib/motion'
+import { KNOWN_VARIANT } from './lib/variant'
 import { useSpeech } from './hooks/useSpeech'
 import { TopBar } from './components/TopBar'
 import { Masthead } from './components/Masthead'
@@ -29,10 +30,13 @@ export default function App() {
   const [store, setStore] = useState(firstStore)
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({})
   const [sheet, setSheet] = useState<'search' | 'filter' | null>(null)
-  const [collapsingId, setCollapsingId] = useState<string | null>(null)
+  const [collapsingId] = useState<string | null>(null)
   const [jumpId, setJumpId] = useState<string | null>(null)
   const [pendingJump, setPendingJump] = useState<string | null>(null)
-  const collapseTimer = useRef<number | null>(null)
+  const [pending, setPending] = useState<string | null>(null)
+  const [undo, setUndo] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const undoBtn = useRef<HTMLButtonElement>(null)
 
   const speech = useSpeech()
   const lang = store.lang
@@ -73,27 +77,84 @@ export default function App() {
     markSeen(entry.id)
   }
 
-  /** Learn folds the row away for 240ms, then moves it to Known. Unlearn puts it back at once. */
+  const commitKnown = (id: string) => {
+    setStore((s) => ({ ...s, learned: { ...s.learned, [id]: true } }))
+  }
+
+  const uncommitKnown = (id: string) => {
+    setStore((s) => {
+      const next = { ...s.learned }
+      delete next[id]
+      return { ...s, learned: next }
+    })
+  }
+
+  /**
+   * Marking a word known. Three builds, chosen with ?known=v1|v2|v3:
+   * v1 toggles in place and never moves the row; v2 slides the row out and offers undo;
+   * v3 asks for a second, deliberate tap.
+   */
   const onLearn = (id: string) => {
-    if (collapseTimer.current) {
-      window.clearTimeout(collapseTimer.current)
-      collapseTimer.current = null
-    }
     if (learned[id]) {
-      setStore((s) => {
-        const next = { ...s.learned }
-        delete next[id]
-        return { ...s, learned: next }
-      })
+      uncommitKnown(id)
+      setPending(null)
       return
     }
-    setCollapsingId(id)
-    collapseTimer.current = window.setTimeout(() => {
-      setStore((s) => ({ ...s, learned: { ...s.learned, [id]: true } }))
-      setCollapsingId(null)
-      collapseTimer.current = null
-    }, REDUCED ? 0 : 240)
+    if (KNOWN_VARIANT === 'v1') {
+      commitKnown(id)
+      return
+    }
+    if (KNOWN_VARIANT === 'v3') {
+      if (pending === id) {
+        commitKnown(id)
+        setPending(null)
+      } else {
+        setPending(id)
+      }
+      return
+    }
+    setLeaving(id)
+    window.setTimeout(() => {
+      commitKnown(id)
+      setLeaving(null)
+      setUndo(id)
+    }, REDUCED ? 0 : 180)
   }
+
+  const onConfirm = (id: string) => {
+    commitKnown(id)
+    setPending(null)
+  }
+
+  const onUndo = () => {
+    if (!undo) return
+    const id = undo
+    uncommitKnown(id)
+    setUndo(null)
+    window.setTimeout(() => {
+      const el = document.querySelector('.entry[data-id="' + id + '"] .learn, .entry[data-id="' + id + '"] .knownbtn') as HTMLElement | null
+      el?.focus()
+    }, 60)
+  }
+
+  // v3: a tap anywhere else drops the candidate.
+  useEffect(() => {
+    if (!pending) return
+    const onDown = (e: PointerEvent) => {
+      const row = (e.target as HTMLElement).closest?.('.entry[data-id="' + pending + '"]')
+      if (!row) setPending(null)
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    return () => window.removeEventListener('pointerdown', onDown, true)
+  }, [pending])
+
+  // v2: the undo line holds for five seconds, and takes focus so a keyboard user can act on it.
+  useEffect(() => {
+    if (!undo) return
+    undoBtn.current?.focus()
+    const t = window.setTimeout(() => setUndo(null), 5000)
+    return () => window.clearTimeout(t)
+  }, [undo])
 
   /** From the search sheet: land on the word, open it, and mark it briefly. */
   const onPick = (id: string) => {
@@ -140,8 +201,10 @@ export default function App() {
     return true
   })
   const ordered = store.order === 'newest' ? visible.slice().reverse() : visible.slice()
-  const groups = groupByDay(ordered.filter((e) => !learned[e.id]))
-  const knownItems = ordered.filter((e) => !!learned[e.id])
+  // v1 keeps a known word where it is; v2 and v3 move it to Known at the end.
+  const inPlace = KNOWN_VARIANT === 'v1'
+  const groups = groupByDay(ordered.filter((e) => (inPlace && store.show !== 'known') || !learned[e.id]))
+  const knownItems = inPlace ? (store.show === 'known' ? ordered : []) : ordered.filter((e) => !!learned[e.id])
 
   const activeFull =
     store.show === 'waiting' ? 'Still waiting' : store.show === 'known' ? 'Known' : store.order === 'newest' ? 'Newest first' : 'Oldest first'
@@ -188,12 +251,16 @@ export default function App() {
                       learned={learned}
                       collapsingId={collapsingId}
                       jumpId={jumpId}
+                      variant={KNOWN_VARIANT}
+                      pendingId={pending}
+                      leavingId={leaving}
                       isWaiting={(id) => waiting.indexOf(id) > -1}
                       canSpeak={speech.canSpeak}
                       speaking={speech.speaking}
                       onToggle={onToggle}
                       onSpeak={onSpeak}
                       onLearn={onLearn}
+                      onConfirm={onConfirm}
                     />
                   )
                 })}
@@ -206,12 +273,16 @@ export default function App() {
                     learned={learned}
                     collapsingId={collapsingId}
                     jumpId={jumpId}
+                    variant={KNOWN_VARIANT}
+                    pendingId={pending}
+                    leavingId={leaving}
                     isWaiting={(id) => waiting.indexOf(id) > -1}
                     canSpeak={speech.canSpeak}
                     speaking={speech.speaking}
                     onToggle={onToggle}
                     onSpeak={onSpeak}
                     onLearn={onLearn}
+                    onConfirm={onConfirm}
                   />
                 )}
               </>
@@ -219,6 +290,15 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      {undo ? (
+        <div className="undo" role="status" aria-live="polite">
+          <span>Known</span>
+          <button type="button" className="undo-btn" ref={undoBtn} onClick={onUndo}>
+            Undo
+          </button>
+        </div>
+      ) : null}
 
       <BottomBar lang={lang} onSearch={() => setSheet('search')} onFilter={() => setSheet('filter')} onLang={onLang} />
 

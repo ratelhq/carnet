@@ -1,135 +1,121 @@
-import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { useRef, useState } from 'react'
 import type { Order, Show } from '../lib/storage'
 import { Sheet } from './Sheet'
+import { ORDER_OPTS, SHOW_OPTS, countOf, type FilterProps } from './filterProps'
 
-interface FilterSheetProps {
-  order: Order
-  show: Show
-  counts: { all: number; waiting: number; known: number }
-  onOrder: (o: Order) => void
-  onShow: (s: Show) => void
-  onClose: () => void
+/** A count that ticks when it changes. */
+function Num({ value }: { value: number }) {
+  return (
+    <span className="num">
+      <span key={value}>{value}</span>
+    </span>
+  )
 }
 
-interface Opt {
-  key: string
-  label: string
-  icon: ReactElement
-  count?: number
-}
-
-const svg = (d: string) => (
-  <svg className="wsvg" viewBox="0 0 15 15">
-    <path d={d} />
-  </svg>
-)
-
-const ICONS = {
-  down: svg('M7.5 2.6v9.2M3.9 8.1l3.6 3.7 3.6-3.7'),
-  up: svg('M7.5 12.4V3.2M3.9 6.9l3.6-3.7 3.6 3.7'),
-  lines: svg('M2.6 4.2h9.8M2.6 7.5h9.8M2.6 10.8h6.2'),
-  clock: (
-    <svg className="wsvg" viewBox="0 0 15 15">
-      <circle cx="7.5" cy="7.5" r="5.4" />
-      <path d="M7.5 4.4v3.4l2.2 1.3" />
-    </svg>
-  ),
-  check: svg('M2.9 7.9l3.1 3.1 6.2-6.5'),
-}
-
-/** One line of words, no boxes: the chosen word and its icon take the accent, and a drawn stroke slides under it. */
-function WordRow({
-  label,
+/** One scale: a drawn hairline, ticks at the joins, and a notch that slides to where you are. */
+function Scale<T extends string>({
   opts,
   value,
-  spread = true,
+  counts,
   onChange,
+  label,
 }: {
+  opts: { key: T; label: string }[]
+  value: T
+  counts?: (k: T) => number
+  onChange: (k: T) => void
   label: string
-  opts: Opt[]
-  value: string
-  spread?: boolean
-  onChange: (k: string) => void
 }) {
-  const words = useRef<Record<string, HTMLSpanElement | null>>({})
-  const [mark, setMark] = useState({ x: 0, w: 0, y: 0 })
+  const line = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<number | null>(null)
+  const i = Math.max(0, opts.findIndex((o) => o.key === value))
+  const at = drag === null ? (i + 0.5) / opts.length : drag
 
-  useLayoutEffect(() => {
-    const el = words.current[value]
-    if (!el) return
-    setMark({ x: el.offsetLeft, w: el.offsetWidth, y: el.offsetTop + el.offsetHeight + 1 })
-  }, [value, opts])
+  const frac = (clientX: number) => {
+    const el = line.current
+    if (!el) return 0
+    const r = el.getBoundingClientRect()
+    return Math.min(0.9999, Math.max(0, (clientX - r.left) / r.width))
+  }
+
+  const settle = (f: number) => {
+    const k = Math.min(opts.length - 1, Math.max(0, Math.floor(f * opts.length)))
+    if (opts[k].key !== value) onChange(opts[k].key)
+  }
 
   return (
-    <div
-      className={'wrow' + (spread ? '' : ' is-tight')}
-      role="radiogroup"
-      aria-label={label}
-      data-counts={opts.some((o) => o.count != null) ? 'yes' : 'no'}
-    >
-      {opts.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="radio"
-          aria-checked={value === o.key}
-          className="wopt"
-          onClick={() => onChange(o.key)}
-        >
-          <span className="wicon" aria-hidden="true">
-            {o.icon}
-          </span>
-          <span className="wcol">
-            <span
-              className="ww"
-              ref={(el) => {
-                words.current[o.key] = el
-              }}
-            >
-              {o.label}
-            </span>
-            {o.count == null ? null : <span className="wc">{o.count}</span>}
-          </span>
-        </button>
-      ))}
-      <svg
-        className="wmark"
-        style={{ width: mark.w, top: mark.y, transform: 'translateX(' + mark.x + 'px)' }}
-        viewBox="0 0 100 10"
-        preserveAspectRatio="none"
-        aria-hidden="true"
+    <div className="scale" role="group" aria-label={label}>
+      <div
+        className="scale-line"
+        ref={line}
+        onPointerDown={(e) => {
+          ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+          setDrag(frac(e.clientX))
+        }}
+        onPointerMove={(e) => {
+          if (drag !== null) setDrag(frac(e.clientX))
+        }}
+        onPointerUp={(e) => {
+          if (drag === null) return
+          settle(frac(e.clientX))
+          setDrag(null)
+        }}
+        onPointerCancel={() => {
+          if (drag !== null) {
+            settle(drag)
+            setDrag(null)
+          }
+        }}
       >
-        <path d="M1.4 6.3C15 3.4 30 8 48 5.5S81 3 98.6 5.9" />
-      </svg>
+        <svg className="scale-rule" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 5.3C18 4.4 36 5.9 54 5.1S83 4.5 100 5.4" />
+        </svg>
+        {Array.from({ length: opts.length + 1 }).map((_, k) => (
+          <span
+            key={k}
+            className="scale-tick"
+            style={{ left: (k / opts.length) * 100 + '%', height: 8 + ((k * 5) % 4) }}
+            aria-hidden="true"
+          />
+        ))}
+        <span
+          className={'scale-notch' + (drag === null ? '' : ' is-dragging')}
+          style={{ left: at * 100 + '%' }}
+          aria-hidden="true"
+        />
+      </div>
+      <div className="scale-labels">
+        {opts.map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            className={'scale-l' + (value === o.key ? ' is-on' : '')}
+            aria-pressed={value === o.key}
+            onClick={() => onChange(o.key)}
+          >
+            <span className="scale-w">{o.label}</span>
+            {counts ? (
+              <span className="scale-c">
+                <Num value={counts(o.key)} />
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
 
-/** Two separate jobs: which way the list runs, and what it leaves in. Type only, one tap applies it. */
-export function FilterSheet({ order, show, counts, onOrder, onShow, onClose }: FilterSheetProps) {
-  const orders: Opt[] = [
-    { key: 'newest', label: 'Newest', icon: ICONS.down, count: counts.all },
-    { key: 'oldest', label: 'Oldest', icon: ICONS.up, count: counts.all },
-  ]
-  const shows: Opt[] = [
-    { key: 'all', label: 'Everything', icon: ICONS.lines, count: counts.all },
-    { key: 'waiting', label: 'Still waiting', icon: ICONS.clock, count: counts.waiting },
-    { key: 'known', label: 'Known', icon: ICONS.check, count: counts.known },
-  ]
-
+/** The filter: two scales, Show and Order. Tap a name or drag the notch; the notch slides, the counts tick. */
+export function FilterSheet({ order, show, counts, onOrder, onShow, onClose }: FilterProps) {
   return (
     <Sheet label="Filter" onClose={onClose}>
       {() => (
-        <div className="sheet-body px-5 pb-6 pt-2">
-          <section className="fblock">
-            <h2 className="fhead">Order</h2>
-            <WordRow label="Order" opts={orders} value={order} spread={false} onChange={(k) => onOrder(k as Order)} />
-          </section>
-
-          <section className="fblock">
-            <h2 className="fhead">Show</h2>
-            <WordRow label="Show" opts={shows} value={show} onChange={(k) => onShow(k as Show)} />
-          </section>
+        <div className="sheet-body px-5 pb-9 pt-5">
+          <p className="scale-label">Show</p>
+          <Scale<Show> label="Show" opts={SHOW_OPTS} value={show} counts={(k) => countOf(counts, k)} onChange={onShow} />
+          <p className="scale-label">Order</p>
+          <Scale<Order> label="Order" opts={ORDER_OPTS} value={order} onChange={onOrder} />
         </div>
       )}
     </Sheet>

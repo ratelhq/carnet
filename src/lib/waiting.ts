@@ -22,5 +22,6 @@ export function getBatch(store: Store, lang: Lang): Batch {
 /** The batch words still unreviewed today. */
 export function waitingIds(store: Store, batch: Batch): string[] {
   const t = today()
-  return batch.ids.filter((id) => store.seen[id] !== t && !!BYID[id])
+  // A word already known is not waiting to be reviewed.
+  return batch.ids.filter((id) => store.seen[id] !== t && !store.learned[id] && !!BYID[id])
 }

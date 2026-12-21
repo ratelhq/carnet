@@ -1,4 +1,5 @@
 import type { Entry as EntryModel } from '../lib/notebook'
+import type { KnownVariant } from '../lib/variant'
 import { dayParts } from '../lib/date'
 import { Entry } from './Entry'
 
@@ -11,12 +12,16 @@ interface DayGroupProps {
   learned: Record<string, true>
   collapsingId: string | null
   jumpId: string | null
+  variant: KnownVariant
+  pendingId: string | null
+  leavingId: string | null
   isWaiting: (id: string) => boolean
   canSpeak: boolean
   speaking: string | null
   onToggle: (id: string) => void
   onSpeak: (key: string, text: string, entry: EntryModel, rate: number) => void
   onLearn: (id: string) => void
+  onConfirm: (id: string) => void
 }
 
 /** One day: a big word for the day, the date small beside it. Known words get the same header. */
@@ -29,12 +34,16 @@ export function DayGroup({
   learned,
   collapsingId,
   jumpId,
+  variant,
+  pendingId,
+  leavingId,
   isWaiting,
   canSpeak,
   speaking,
   onToggle,
   onSpeak,
   onLearn,
+  onConfirm,
 }: DayGroupProps) {
   const parts = date ? dayParts(date) : null
   const label = known ? 'Known' : parts ? parts.big + ', ' + parts.small : ''
@@ -56,6 +65,9 @@ export function DayGroup({
             isWaiting={isWaiting(entry.id)}
             open={!!openIds[entry.id]}
             learned={!!learned[entry.id]}
+            variant={variant}
+            pending={pendingId === entry.id}
+            leaving={leavingId === entry.id}
             collapsing={collapsingId === entry.id}
             jump={jumpId === entry.id}
             canSpeak={canSpeak}
@@ -63,6 +75,7 @@ export function DayGroup({
             onToggle={onToggle}
             onSpeak={onSpeak}
             onLearn={onLearn}
+            onConfirm={onConfirm}
           />
         ))}
       </ol>

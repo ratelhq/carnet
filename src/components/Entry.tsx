@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Entry as EntryModel } from '../lib/notebook'
 import { splitMark } from '../lib/text'
 import { REDUCED } from '../lib/motion'
+import type { KnownVariant } from '../lib/variant'
 import { SpeakIcon } from './Icons'
 
 interface EntryProps {
@@ -10,6 +11,9 @@ interface EntryProps {
   isWaiting: boolean
   open: boolean
   learned: boolean
+  variant: KnownVariant
+  pending: boolean
+  leaving: boolean
   collapsing: boolean
   jump: boolean
   canSpeak: boolean
@@ -17,6 +21,7 @@ interface EntryProps {
   onToggle: (id: string) => void
   onSpeak: (key: string, text: string, entry: EntryModel, rate: number) => void
   onLearn: (id: string) => void
+  onConfirm: (id: string) => void
 }
 
 export function Entry({
@@ -25,6 +30,9 @@ export function Entry({
   isWaiting,
   open,
   learned,
+  variant,
+  pending,
+  leaving,
   collapsing,
   jump,
   canSpeak,
@@ -32,6 +40,7 @@ export function Entry({
   onToggle,
   onSpeak,
   onLearn,
+  onConfirm,
 }: EntryProps) {
   const ref = useRef<HTMLLIElement>(null)
   const [shown, setShown] = useState(false)
@@ -83,6 +92,8 @@ export function Entry({
     open ? 'open' : '',
     shown ? 'in' : '',
     learned ? 'is-learned' : '',
+    pending ? 'is-pending' : '',
+    leaving ? 'is-leaving' : '',
     collapsing ? 'is-collapsing' : '',
     jump ? 'is-jump' : '',
   ]
@@ -98,20 +109,55 @@ export function Entry({
       onClick={() => onToggle(entry.id)}
     >
       <div className="flex items-center gap-3 text-[11px] font-medium uppercase leading-none tracking-[.14em] text-muted">
-        <button
-          type="button"
-          className={'learn' + (learned ? ' is-on' : '')}
-          aria-pressed={learned}
-          aria-label={learned ? 'Mark as still learning' : 'Mark as learned'}
-          onClick={(e) => {
-            e.stopPropagation()
-            onLearn(entry.id)
-          }}
-        >
-          <svg viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M2 7.4l3.2 3.1L12 3.6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        {variant === 'v1' ? (
+          <button
+            type="button"
+            className={'knownbtn' + (learned ? ' is-on' : '')}
+            aria-pressed={learned}
+            aria-label={learned ? 'Mark as still learning' : 'Mark as known'}
+            onClick={(e) => {
+              e.stopPropagation()
+              onLearn(entry.id)
+            }}
+          >
+            <span className="kn-dot" aria-hidden="true">
+              <svg viewBox="0 0 14 14">
+                <path d="M2 7.4l3.2 3.1L12 3.6" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span>{learned ? 'Known' : 'Still learning'}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={'learn' + (learned ? ' is-on' : '') + (pending ? ' is-candidate' : '')}
+            aria-pressed={learned}
+            aria-expanded={variant === 'v3' ? pending : undefined}
+            aria-controls={variant === 'v3' ? 'c-' + entry.id : undefined}
+            aria-label={learned ? 'Mark as still learning' : pending ? 'Mark as known, confirm' : 'Mark as known'}
+            onClick={(e) => {
+              e.stopPropagation()
+              onLearn(entry.id)
+            }}
+          >
+            <svg viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2 7.4l3.2 3.1L12 3.6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+        {variant === 'v3' && pending ? (
+          <button
+            type="button"
+            id={'c-' + entry.id}
+            className="confirm"
+            onClick={(e) => {
+              e.stopPropagation()
+              onConfirm(entry.id)
+            }}
+          >
+            Mark known
+          </button>
+        ) : null}
         <span className="tabular-nums">{String(entry.no).padStart(2, '0')}</span>
         <span className="review">Review today</span>
       </div>
