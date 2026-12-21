@@ -1,6 +1,7 @@
 /* ------------------------------------------------------------------
-   THE WORDS. Every word the notebook shows comes from ./words.json.
-   To add, change or remove a word, edit that file and nothing else:
+   THE WORDS. One file per language: ./words.en.json and ./words.fr.json.
+   To add, change or remove a word, edit that language's file and nothing else.
+   Each entry keeps this shape:
      word     the correct version
      wrong    what you said (null for a new word)
      respell  plain respelling, lowercase, hyphenated
@@ -10,7 +11,8 @@
      ar       Arabic meaning
      added    YYYY-MM-DD
    ------------------------------------------------------------------ */
-import words from './words.json'
+import en from './words.en.json'
+import fr from './words.fr.json'
 
 export type Lang = 'en' | 'fr'
 
@@ -36,10 +38,8 @@ export interface Section {
   entries: RawEntry[]
 }
 
-const RAW = words as unknown as Record<Lang, Section>
-
-/** The notebook, read from words.json: the one place a word lives. */
+/** Each section reads its own file: English from words.en.json, French from words.fr.json. */
 export const BOOK: Record<Lang, Section> = {
-  en: { ...RAW.en, entries: RAW.en.entries },
-  fr: { ...RAW.fr, entries: RAW.fr.entries },
+  en: en as Section,
+  fr: fr as Section,
 }
