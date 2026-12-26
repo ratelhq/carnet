@@ -1,16 +1,26 @@
 {
-  "title": "English",
-  "hello": "Hello",
-  "entries": [
-    {
-      "word": "affordance",
-      "wrong": "the button look",
-      "respell": "uh-FOR-duns",
-      "rule": "What tells you a thing can be used, like an arrow that says tap.",
-      "example": "The arrow is an affordance: it says this row opens.",
-      "mark": "still learning",
-      "ar": "دلالة القابلية للنقر",
-      "added": "2026-12-21"
-    }
-  ]
+ "title": "English",
+ "hello": "Hello",
+ "entries": [
+  {
+   "word": "affordance",
+   "wrong": "the button look",
+   "respell": "uh-FOR-duns",
+   "rule": "What tells you a thing can be used, like an arrow that says tap.",
+   "example": "The arrow is an affordance: it says this row opens.",
+   "mark": "still learning",
+   "ar": "دلالة القابلية للنقر",
+   "added": "2026-12-21"
+  },
+  {
+   "word": "I hope I live up to your expectations",
+   "wrong": null,
+   "respell": "i HOPE i liv up too yer ex-pek-TAY-shuns",
+   "rule": "What you say to someone who has put their trust or their praise in you, closing a thank-you, an interview, or a reply to someone who backed you: that you hope to turn out as good as they think you are. The plain version is 'I hope I meet your expectations.'",
+   "example": "Thanks for backing me: I hope I live up to your expectations.",
+   "mark": "I hope I live up to your expectations",
+   "ar": "أتمنى أن تكون عند حسن الظن",
+   "added": "2026-12-26"
+  }
+ ]
 }
